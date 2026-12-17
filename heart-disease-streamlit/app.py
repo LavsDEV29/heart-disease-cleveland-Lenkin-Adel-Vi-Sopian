@@ -28,40 +28,35 @@ st.set_page_config(
     layout="wide",
 )
 
-st.title("❤️ Prediksi Penyakit Jantung (Cleveland Dataset)")
+st.title("❤️ Prediksi Penyakit Jantung (Kaggle Cleveland Dataset)")
 st.markdown(
     "Aplikasi end-to-end sederhana: **Exploratory Data Analysis (EDA)**, "
     "**Evaluasi Metrik Model**, dan **Simulasi Prediksi**."
 )
 
 # ==========================================
-# 2. LOAD & CLEANING DATA (UCI CLEVELAND)
+# 2. LOAD & CLEANING DATA (KAGGLE CSV)
 # ==========================================
 @st.cache_data
 def load_data():
-    url = "https://uci.edu"
-    columns = [
-        "age", "sex", "cp", "trestbps", "chol", "fbs", "restecg",
-        "thalach", "exang", "oldpeak", "slope", "ca", "thal", "num"
-    ]
-    df = pd.read_csv(url, names=columns, na_values="?")
+    df = pd.read_csv("heart.csv")
     
-    # Tangani missing values (pada kolom ca & thal biasanya ada 6 baris '?')
-    df = df.dropna().reset_index(drop=True)
-    
-    # Konversi tipe data ke numerik
-    for col in ["ca", "thal"]:
-        df[col] = df[col].astype(float)
+    # Samakan nama kolom target jika versi Kaggle memakai nama 'condition'
+    if "condition" in df.columns and "target" not in df.columns:
+        df = df.rename(columns={"condition": "target"})
         
-    # Target biner: 0 = Sehat, >0 (1,2,3,4) = Terindikasi Penyakit Jantung (1)
-    df["target"] = (df["num"] > 0).astype(int)
-    df = df.drop(columns=["num"])
+    # Pastikan target berbentuk biner (0 = Sehat, 1 = Sakit)
+    df["target"] = (df["target"] > 0).astype(int)
+    df = df.dropna().reset_index(drop=True)
     return df
 
 try:
     df = load_data()
+except FileNotFoundError:
+    st.error("File 'heart.csv' belum ditemukan! Pastikan kamu sudah mengunggah file CSV dari Kaggle ke folder yang sama dengan app.py di GitHub.")
+    st.stop()
 except Exception as e:
-    st.error(f"Gagal memuat dataset dari UCI Repository: {e}")
+    st.error(f"Terjadi kesalahan saat membaca dataset: {e}")
     st.stop()
 
 # ==========================================
@@ -77,12 +72,12 @@ tab1, tab2, tab3 = st.tabs([
 # TAB 1: EDA STANDAR
 # ------------------------------------------
 with tab1:
-    st.subheader("Ringkasan Dataset Cleveland")
+    st.subheader("Ringkasan Dataset Heart Disease (Kaggle)")
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Jumlah Baris (Bersih)", df.shape[0])
+    col1.metric("Jumlah Baris", df.shape[0])
     col2.metric("Jumlah Fitur", df.shape[1] - 1)
-    col3.metric("Kasus Positif (Sakit)", int(df["target"].sum()))
-    col4.metric("Kasus Negatif (Sehat)", int((df["target"] == 0).sum()))
+    col3.metric("Kasus Positif (Sakit = 1)", int(df["target"].sum()))
+    col4.metric("Kasus Negatif (Sehat = 0)", int((df["target"] == 0).sum()))
 
     st.write("### 10 Data Teratas")
     st.dataframe(df.head(10), use_container_width=True)
@@ -93,11 +88,11 @@ with tab1:
         st.dataframe(df.describe().T, use_container_width=True)
 
     with col_info:
-        st.write("### Keterangan Singkat Kolom")
+        st.write("### Keterangan Singkat Kolom (Versi Kaggle)")
         st.markdown("""
         * **age**: Usia (tahun)
         * **sex**: 1 = Pria, 0 = Wanita
-        * **cp**: Tipe nyeri dada (1–4)
+        * **cp**: Tipe nyeri dada (0–3)
         * **trestbps**: Tekanan darah istirahat (mm Hg)
         * **chol**: Kolesterol serum (mg/dl)
         * **fbs**: Gula darah puasa > 120 mg/dl (1 = Ya)
@@ -105,9 +100,9 @@ with tab1:
         * **thalach**: Detak jantung maksimal
         * **exang**: Angina akibat olahraga (1 = Ya)
         * **oldpeak**: Depresi ST akibat olahraga
-        * **slope**: Kemiringan segmen ST (1–3)
-        * **ca**: Jumlah pembuluh darah utama (0–3)
-        * **thal**: Thalassemia (3, 6, 7)
+        * **slope**: Kemiringan segmen ST (0–2)
+        * **ca**: Jumlah pembuluh darah utama (0–4)
+        * **thal**: Thalassemia (0–3)
         * **target**: 1 = Sakit Jantung, 0 = Sehat
         """)
 
@@ -219,19 +214,19 @@ with tab3:
         with c1:
             age = st.number_input("Usia (age)", 20, 100, 54)
             sex = st.selectbox("Jenis Kelamin (sex)", [1, 0], format_func=lambda x: "1 - Pria" if x == 1 else "0 - Wanita")
-            cp = st.selectbox("Tipe Nyeri Dada (cp)", [1, 2, 3, 4])
+            cp = st.selectbox("Tipe Nyeri Dada (cp)", sorted(df["cp"].unique().tolist()))
             trestbps = st.number_input("Tekanan Darah Istirahat (trestbps)", 80, 220, 130)
             chol = st.number_input("Kolesterol (chol)", 100, 600, 246)
         with c2:
             fbs = st.selectbox("Gula Darah Puasa > 120 (fbs)", [0, 1], format_func=lambda x: "1 - Ya" if x == 1 else "0 - Tidak")
-            restecg = st.selectbox("Hasil EKG Istirahat (restecg)", [0, 1, 2])
+            restecg = st.selectbox("Hasil EKG Istirahat (restecg)", sorted(df["restecg"].unique().tolist()))
             thalach = st.number_input("Detak Jantung Maksimal (thalach)", 60, 220, 150)
             exang = st.selectbox("Angina Akibat Olahraga (exang)", [0, 1], format_func=lambda x: "1 - Ya" if x == 1 else "0 - Tidak")
         with c3:
             oldpeak = st.number_input("Depresi ST (oldpeak)", 0.0, 7.0, 1.0, step=0.1)
-            slope = st.selectbox("Kemiringan ST (slope)", [1, 2, 3])
-            ca = st.selectbox("Jumlah Pembuluh Utama (ca)", [0.0, 1.0, 2.0, 3.0])
-            thal = st.selectbox("Thalassemia (thal)", [3.0, 6.0, 7.0], format_func=lambda x: f"{int(x)} ({'Normal' if x==3 else 'Fixed Defect' if x==6 else 'Reversible Defect'})")
+            slope = st.selectbox("Kemiringan ST (slope)", sorted(df["slope"].unique().tolist()))
+            ca = st.selectbox("Jumlah Pembuluh Utama (ca)", sorted(df["ca"].unique().tolist()))
+            thal = st.selectbox("Thalassemia (thal)", sorted(df["thal"].unique().tolist()))
 
         submitted = st.form_submit_button("🔍 Prediksi Sekarang")
 
